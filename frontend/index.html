@@ -1,0 +1,86 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Subnet Calculator</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 2rem auto; max-width: 900px; padding: 0 1rem; }
+    h1 { margin-bottom: 1rem; }
+    .row { display: flex; gap: .5rem; align-items: center; }
+    input, select, button { padding: .6rem .8rem; font-size: 1rem; }
+    button { cursor: pointer; }
+    .error { color: crimson; }
+    pre { background: #111; color: #eee; padding: 1rem; overflow: auto; border-radius: .5rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { border-bottom: 1px solid #ddd; text-align: left; padding: .5rem; font-variant-numeric: tabular-nums; }
+    .muted { color: #666; }
+  </style>
+</head>
+<body>
+  <h1>Subnet Calculator</h1>
+  <p class="muted">Enter a CIDR and choose how to split it. Set <strong>API_BASE</strong> to your deployed API Gateway URL.</p>
+
+  <div class="row" style="margin-bottom: .5rem;">
+    <input id="cidr" value="192.168.10.0/24" style="flex:2" />
+  </div>
+  <div class="row" style="margin-bottom: 1rem;">
+    <select id="mode">
+      <option value="prefix">Split by prefix (/26)</option>
+      <option value="count">Split by count (4)</option>
+      <option value="hosts">Split by host size (60)</option>
+    </select>
+    <input id="value" value="26" style="width: 10rem;" />
+    <button id="go">Calculate</button>
+  </div>
+
+  <div id="err" class="error"></div>
+  <div id="results"></div>
+
+  <script>
+    // Set this to your API Gateway base URL (no trailing slash), e.g.:
+    // const API_BASE = "https://xxxxxx.execute-api.eu-west-1.amazonaws.com";
+    const API_BASE = "";
+
+    const cidr = document.getElementById("cidr");
+    const mode = document.getElementById("mode");
+    const value = document.getElementById("value");
+    const go = document.getElementById("go");
+    const err = document.getElementById("err");
+    const results = document.getElementById("results");
+
+    go.addEventListener("click", async () => {
+      err.textContent = "";
+      results.innerHTML = "";
+      if (!API_BASE) {
+        err.textContent = "Set API_BASE in index.html first.";
+        return;
+      }
+      try {
+        const r = await fetch(API_BASE + "/api/subnet", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            cidr: cidr.value.trim(),
+            split_by: mode.value,
+            value: Number(value.value)
+          })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || "Request failed");
+
+        const info = j.info;
+        const subs = j.subnets || [];
+
+        const infoHtml = `<pre>${JSON.stringify(info, null, 2)}</pre>`;
+        const rows = subs.map(s => `<tr><td>${s.cidr}</td><td>${s.size}</td></tr>`).join("");
+        const table = subs.length ? `<table><thead><tr><th>Subnet (CIDR)</th><th>Addresses</th></tr></thead><tbody>${rows}</tbody></table>` : "<p class='muted'>No subnets generated.</p>";
+        results.innerHTML = infoHtml + "<h2>Subnets</h2>" + table;
+      } catch (e) {
+        err.textContent = e.message;
+      }
+    });
+  </script>
+</body>
+</html>
